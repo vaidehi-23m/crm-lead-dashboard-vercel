@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# CRM lead data cached locally (contains real names, phone numbers, emails,
+# addresses of leads read from the CRM API) — never commit this
+leads_cache.json
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

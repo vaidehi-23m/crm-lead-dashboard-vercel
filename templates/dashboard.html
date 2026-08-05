@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRM Lead Dashboard</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ asset_version }}">
+</head>
+<body>
+<div class="wrap">
+
+<!-- ============================ SIDEBAR ============================ -->
+<aside class="sidebar">
+  <div class="sidebar-title">Filters</div>
+
+  {% if pills %}
+  <div class="pills">
+    {% for p in pills %}
+      <a class="pill" href="{{ p.url }}" title="Remove {{ p.label }}: {{ p.value }}">
+        <span class="pt">{{ p.value }}</span><span class="x">&times;</span>
+      </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="fs">
+    <label>Search</label>
+    <form method="get" action="{{ reset_url }}">
+      {% for k, v in all_args %}{% if k != 'q' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <input type="text" name="q" value="{{ query }}" placeholder="Name / company / phone / email…">
+      <div class="hint">Press Enter to search</div>
+    </form>
+  </div>
+
+  <div class="fs">
+    <label>Period</label>
+    <div class="seg">
+      {% for p in periods %}
+        <a href="{{ p.url }}" class="{{ 'active' if p.active }}">{{ p.label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% for dd in dropdowns %}
+  <div class="fs">
+    <label>{{ dd.label }}</label>
+    <details class="dd" {% if dd.open %}open{% endif %}>
+      <summary>
+        <span class="dv">
+          {% if dd.selected|length == 0 %}All
+          {% elif dd.selected|length == 1 %}{{ dd.selected[0]|truncate(20, True, '…') }}
+          {% else %}{{ dd.selected|length }} selected{% endif %}
+        </span>
+        {% if dd.selected|length > 1 %}<span class="sel-count">{{ dd.selected|length }}</span>{% endif %}
+        <span class="arr">&#9660;</span>
+      </summary>
+      <div class="dd-panel">
+        {% if dd.searchable %}
+        <div class="dd-inner-search">
+          <form method="get" action="{{ reset_url }}">
+            {% for k, v in all_args %}{% if k != 's_' ~ dd.key and k != 'open' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+            <input type="hidden" name="open" value="{{ dd.key }}">
+            <input type="text" name="s_{{ dd.key }}" value="{{ dd.search }}" placeholder="Search {{ dd.label|lower }}…">
+          </form>
+        </div>
+        {% endif %}
+        <div class="dd-actions">
+          <a href="{{ dd.select_all_url }}">Select all</a>
+          <a href="{{ dd.clear_url }}">Clear</a>
+        </div>
+        <div class="dd-list">
+          {% for o in dd.options %}
+            <a class="dd-opt {{ 'checked' if o.checked }}" href="{{ o.url }}" title="{{ o.value }}">
+              <span class="box"></span>
+              <span class="ol">{{ o.value }}</span>
+              <span class="dd-cnt">{{ o.count }}</span>
+            </a>
+          {% else %}
+            <div class="dd-empty">No matching options</div>
+          {% endfor %}
+        </div>
+      </div>
+    </details>
+  </div>
+  {% endfor %}
+
+  <a class="reset-btn" href="{{ reset_url }}">&#10005; Clear all filters</a>
+</aside>
+
+<!-- ============================== MAIN ============================== -->
+<div class="main">
+
+  <div class="ph">
+    <div>
+      <h1>CRM Lead Dashboard</h1>
+      <div class="sub">
+        {{ filtered_records }} of {{ total_records }} cached leads &nbsp;|&nbsp;
+        {{ pages_read }} page(s) read from CRM &nbsp;|&nbsp;
+        last read {{ fetched_at }}
+      </div>
+    </div>
+    <div class="right">
+      <span class="badge">{{ filtered_records }} Records</span>
+      <a class="ghost" href="{{ refresh_url }}">&#8635; Refresh</a>
+      {% if not cache_complete %}
+      <a class="ghost" href="{{ load_more_url }}">&#8595; Load next 100</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if api_error %}
+  <div class="alert">
+    <strong>CRM notice:</strong> {{ api_error }}
+    Showing the {{ total_records }} leads cached at {{ fetched_at }} — the CRM allows about one
+    request every 5 minutes, so filtering keeps working from this cache.
+  </div>
+  {% endif %}
+
+  <!-- KPIs -->
+  <div class="kpi-row">
+    {% for k in kpis %}
+    <div class="kpi {{ k.tone }}">
+      <div class="lbl">{{ k.label }}</div>
+      <div class="val">{{ k.value }}</div>
+      <div class="sub">{{ k.sub }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Stage donut + enquiry trend -->
+  <div class="cg2">
+    <div class="cc">
+      <h3>Stage Breakdown <span class="tip">click to filter</span></h3>
+      {% if donut %}
+      <div class="donut-wrap">
+        <svg class="donut" width="126" height="126" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="54" fill="none" stroke="var(--surface2)" stroke-width="13"></circle>
+          {% for s in donut %}
+          <circle cx="60" cy="60" r="54" fill="none" stroke="{{ s.color }}" stroke-width="13"
+                  stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}"
+                  transform="rotate(-90 60 60)">
+            <title>{{ s.label }} — {{ s.count }} ({{ s.share }}%)</title>
+          </circle>
+          {% endfor %}
+        </svg>
+        <div class="legend">
+          {% for s in donut %}
+          <a class="li" href="{{ stage_items[loop.index0].url }}">
+            <span class="sw {{ s.color_class }}"></span>
+            <span class="lt">{{ s.label }}</span>
+            <span class="lv">{{ s.count }}</span>
+            <span class="sub2">{{ s.share }}%</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% else %}<div class="empty">No data</div>{% endif %}
+    </div>
+
+    <div class="cc">
+      <h3>Enquiries by Month <span class="tip">last {{ trend|length }} months</span></h3>
+      {% if trend %}
+      <div class="cols">
+        {% for t in trend %}
+        <div class="col" title="{{ t.label }} — {{ t.count }} leads">
+          <span class="cn">{{ t.count }}</span>
+          <div class="cbar h{{ t.h }}"></div>
+          <span class="cl">{{ t.label[:3] }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">No data</div>{% endif %}
+    </div>
+  </div>
+
+  <!-- Bar charts: each bar is a filter link -->
+  <div class="cg3">
+    {% for c in charts %}
+    <div class="cc {{ c.color_class }}">
+      <h3>{{ c.title }} <span class="tip">click to filter</span></h3>
+      {% if c.bars %}
+      <div class="bars">
+        {% for i in c.bars %}
+        <a class="bar-row {{ 'on' if i.label in (dropdowns|selectattr('key','equalto',c.key)|first).selected }}"
+           href="{{ i.url }}" title="{{ i.label }} — {{ i.count }}">
+          <span class="bl">{{ i.label }}</span>
+          <span class="track"><span class="fill w{{ i.w }} {{ i.color_class }}"></span></span>
+          <span class="bv">{{ i.count }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">No data</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Records table -->
+  <div class="tc">
+    <h3>Records <span class="cnt">{{ pagination.total }} rows</span></h3>
+    <div class="tscr">
+      <table>
+        <thead>
+          <tr>
+            {% for h in headers %}
+            <th class="{{ 'active' if h.active }}"><a href="{{ h.url }}">{{ h.label }} {{ h.arrow }}</a></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="num">{{ r.id }}</td>
+            <td>
+              <span class="co" title="{{ r.name }}">{{ r.name }}</span>
+              {% if r.company %}<span class="sub2">{{ r.company }}</span>{% endif %}
+              {% if r.phone or r.email %}<span class="sub2">{{ r.phone or r.email }}</span>{% endif %}
+            </td>
+            <td class="nowrap">{{ r.enquiry_date.strftime('%d %b %Y') if r.enquiry_date else '—' }}</td>
+            <td><span class="sp">{{ r.progress }}</span></td>
+            <td>{{ r.industry }}</td>
+            <td>{{ r.source }}</td>
+            <td title="{{ r.owner_label }}">{{ r.owner_label|truncate(24, True, '…') }}</td>
+            <td>{{ r.city }}</td>
+            <td>{{ r.state }}</td>
+            <td class="num">{{ r.lead_score }}</td>
+            <td class="nowrap">{{ r.next_meeting_date.strftime('%d %b %Y') if r.next_meeting_date else '—' }}</td>
+            <td><span class="sp {{ 'cust' if r.customer == 'Customer' }}">{{ r.customer }}</span></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="{{ headers|length }}" class="empty">No leads match the current filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pag">
+      <span class="ps">Rows:</span>
+      {% for s in pagination.sizes %}
+        {% if s.active %}<span class="pg active">{{ s.n }}</span>
+        {% else %}<a href="{{ s.url }}">{{ s.n }}</a>{% endif %}
+      {% endfor %}
+      <span class="info">&nbsp;{{ pagination.start }}-{{ pagination.end }} of {{ pagination.total }}</span>
+      {% if pagination.prev_url %}<a href="{{ pagination.prev_url }}">&lsaquo;</a>{% endif %}
+      {% for p in pagination.pages %}
+        {% if p.active %}<span class="pg active">{{ p.n }}</span>
+        {% else %}<a href="{{ p.url }}">{{ p.n }}</a>{% endif %}
+      {% endfor %}
+      {% if pagination.next_url %}<a href="{{ pagination.next_url }}">&rsaquo;</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="foot">
+    Read-only view of the CRM lead list · no JavaScript · every filter, sort and page is rendered by Flask
+  </div>
+</div>
+</div>
+</body>
+</html>
